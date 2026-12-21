@@ -106,10 +106,10 @@ def parse(text: str) -> list[Cue]:
     for k, (i, m) in enumerate(times):
         stop = times[k + 1][0] if k + 1 < len(times) else len(lines)
         body = lines[i + 1 : stop]
-        if k + 1 < len(times):
-            # Drop the next cue's number (or WebVTT id), which sits right above its time.
-            if body and body[-1].strip() and (body[-1].strip().isdigit() or (len(body) > 1 and not body[-2].strip())):
-                body.pop()
+        # Drop the next cue's number (or WebVTT id), which sits right above its time.
+        last = body[-1].strip() if body and k + 1 < len(times) else ""
+        if last and (last.isdigit() or (len(body) > 1 and not body[-2].strip())):
+            body.pop()
         body = [b.rstrip() for b in body if b.strip()]
         for j, b in enumerate(body):
             if re.match(r"(NOTE|STYLE|REGION)\b", b):  # WebVTT blocks that are not speech
