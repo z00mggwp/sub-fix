@@ -7,7 +7,7 @@ name = "sub-fix"
 version = "0.1.0"
 description = "Fix subtitles that are out of sync or show broken characters"
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [{ name = "Z00mggwp" }]
 keywords = ["subtitles", "srt", "vtt", "sync", "encoding", "mojibake"]
@@ -23,4 +23,4 @@ py-modules = ["sub_fix"]
 
 [tool.ruff]
 line-length = 140
-target-version = "py39"
+target-version = "py310"
