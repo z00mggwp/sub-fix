@@ -30,7 +30,7 @@ The result is saved next to the original as `film.fixed.srt`. With `-i` the file
 - Missing or wrong numbering, times without hours, odd arrows and blank lines
 - Overlapping, repeated and empty subtitles
 
-It reads and writes SRT and WebVTT. WebVTT styling and position settings are not kept. Python 3.10+, no dependencies.
+It reads and writes SRT and WebVTT. When both input and output are WebVTT, cue settings after the end time (such as `align:start line:70%`) are kept. Separate `STYLE` blocks are not kept. Python 3.10+, no dependencies.
 
 ## License
 

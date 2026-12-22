@@ -46,6 +46,27 @@ class Parsing(unittest.TestCase):
         text = "WEBVTT\n\nintro\n00:01.000 --> 00:02.000 align:start\nHi\n\nNOTE a comment\n\nnext\n00:03.000 --> 00:04.000\n42\n"
         self.assertEqual([c.text for c in sf.parse(text)], ["Hi", "42"])
 
+    def test_vtt_settings_follow_cues_after_retiming(self):
+        text = (
+            "\ufeffWEBVTT demo\n\n"
+            "00:03.000 --> 00:04.000\tposition:20%\nLater\n\n"
+            "00:01.000 --> 00:03.500 align:start line:70%\nFirst\n"
+        )
+        moved = sf.scale(sf.shift(sf.parse(text), 500), 2)
+        cues, _ = sf.tidy(moved)
+        result = sf.to_vtt(cues)
+        self.assertEqual(result, (
+            "WEBVTT\n\n"
+            "00:00:03.000 --> 00:00:07.000 align:start line:70%\nFirst\n\n"
+            "00:00:07.000 --> 00:00:09.000\tposition:20%\nLater\n"
+        ))
+        self.assertEqual(sf.parse(result), cues)
+        self.assertNotIn("align:start", sf.to_srt(cues))
+
+    def test_srt_suffix_is_not_a_vtt_setting(self):
+        text = "1\n00:00:01,000 --> 00:00:02,000 align:start\nHi\n"
+        self.assertEqual(sf.to_vtt(sf.parse(text)), "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHi\n")
+
     def test_not_a_subtitle(self):
         with self.assertRaises(sf.SubError):
             sf.parse("hello")
@@ -83,6 +104,17 @@ class Cli(unittest.TestCase):
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = sf.main([str(a) for a in args])
         return code, out.getvalue(), err.getvalue()
+
+    def test_vtt_settings_only_in_vtt_output(self):
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d, "film.vtt")
+            src.write_text("WEBVTT\n\n00:01.000 --> 00:02.000 align:start\nHi\n", encoding="utf-8")
+            self.assertEqual(self.run_cli(src, "--shift", "1")[0], 0)
+            self.assertEqual(Path(d, "film.fixed.vtt").read_text("utf-8"),
+                             "WEBVTT\n\n00:00:02.000 --> 00:00:03.000 align:start\nHi\n")
+            self.assertEqual(self.run_cli(src, "--to", "srt")[0], 0)
+            self.assertEqual(Path(d, "film.fixed.srt").read_text("utf-8"),
+                             "1\n00:00:01,000 --> 00:00:02,000\nHi\n")
 
     def test_files(self):
         with tempfile.TemporaryDirectory() as d:
