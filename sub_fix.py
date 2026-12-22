@@ -23,6 +23,7 @@ class Cue:
     start: int  # milliseconds
     end: int
     text: str
+    vtt_suffix: str = ""  # cue settings, including their leading space or tab
 
 
 # ---------- text encoding ----------
@@ -96,9 +97,10 @@ def _ms(h: str | None, m: str, s: str, frac: str) -> int:
     return ((int(h or 0) * 60 + int(m)) * 60 + int(s)) * 1000 + int(frac.ljust(3, "0"))
 
 
-def parse(text: str) -> list[Cue]:
+def parse(text: str, *, keep_vtt_settings: bool = True) -> list[Cue]:
     """Read SRT or WebVTT, tolerating missing numbers, blank lines and odd arrows."""
     lines = text.replace("\r\n", "\n").replace("\r", "\n").lstrip("\ufeff").split("\n")
+    webvtt = keep_vtt_settings and re.match(r"^WEBVTT(?:[ \t]|$)", lines[0]) is not None
     times = [(i, m) for i, line in enumerate(lines) if (m := ARROW.match(line))]
     if not times:
         raise SubError("no subtitle times found; is this an .srt or .vtt file?")
@@ -116,7 +118,10 @@ def parse(text: str) -> list[Cue]:
                 body = body[:j]
                 break
         g = m.groups()
-        cues.append(Cue(_ms(*g[:4]), _ms(*g[4:]), "\n".join(body)))
+        suffix = lines[i][m.end() :] if webvtt else ""
+        if not suffix.startswith((" ", "\t")):
+            suffix = ""
+        cues.append(Cue(_ms(*g[:4]), _ms(*g[4:]), "\n".join(body), suffix))
     return cues
 
 
@@ -130,7 +135,7 @@ def to_srt(cues: list[Cue]) -> str:
 
 
 def to_vtt(cues: list[Cue]) -> str:
-    return "WEBVTT\n\n" + "\n".join(f"{_stamp(c.start, '.')} --> {_stamp(c.end, '.')}\n{c.text}\n" for c in cues)
+    return "WEBVTT\n\n" + "\n".join(f"{_stamp(c.start, '.')} --> {_stamp(c.end, '.')}{c.vtt_suffix}\n{c.text}\n" for c in cues)
 
 
 # ---------- timing ----------
@@ -151,7 +156,7 @@ def shift(cues: list[Cue], ms: int) -> list[Cue]:
 
 
 def scale(cues: list[Cue], factor: float, offset: float = 0) -> list[Cue]:
-    moved = [Cue(round(c.start * factor + offset), round(c.end * factor + offset), c.text) for c in cues]
+    moved = [replace(c, start=round(c.start * factor + offset), end=round(c.end * factor + offset)) for c in cues]
     return [replace(c, start=max(0, c.start)) for c in moved if c.end > 0]
 
 
@@ -235,7 +240,8 @@ def _run(path: Path, args: argparse.Namespace) -> None:
     data = path.read_bytes()
     raw, encoding = decode(data, args.encoding)
     text = fix_mojibake(raw)
-    cues = parse(text)
+    kind = args.to or ("vtt" if path.suffix.lower() == ".vtt" else "srt")
+    cues = parse(text, keep_vtt_settings=kind == "vtt")
     count = len(cues)
     if args.shift:
         cues = shift(cues, parse_time(args.shift))
@@ -246,7 +252,6 @@ def _run(path: Path, args: argparse.Namespace) -> None:
     cues, changed = tidy(cues)
     if not cues:
         raise SubError("no subtitles would be left")
-    kind = args.to or ("vtt" if path.suffix.lower() == ".vtt" else "srt")
     if args.in_place:
         target = path.with_suffix(f".{kind}")
         if target != path and target.exists():
